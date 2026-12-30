@@ -1013,7 +1013,7 @@
         </div>
         <button type="button" onclick="resetToSampleQuestions()" class="text-xs font-extrabold underline text-blue-700">Restore Sample Set</button>
       </div>
-      <div id="q-list-container" class="flex flex-col gap-2 max-h-80 overflow-y-auto pr-1"></div>
+      <div id="q-list-container" class="flex flex-col gap-2"></div>
     </div>
 
     <!-- Cloud Sets Picker Modal -->
@@ -2028,6 +2028,10 @@
       syncCurrentLocalSet();
       resetQuestionForm();
       renderQuestionList();
+      const qListEl = document.getElementById('q-list-container');
+      if (qListEl && qListEl.lastElementChild) {
+        qListEl.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
       playSound('correct');
     }
 
