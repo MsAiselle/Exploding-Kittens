@@ -1013,7 +1013,7 @@
         </div>
         <button type="button" onclick="resetToSampleQuestions()" class="text-xs font-extrabold underline text-blue-700">Restore Sample Set</button>
       </div>
-      <div id="q-list-container" class="flex flex-col gap-2"></div>
+      <div id="q-list-container" class="flex flex-col gap-2 shrink-0 w-full"></div>
     </div>
 
     <!-- Cloud Sets Picker Modal -->
@@ -2145,7 +2145,7 @@
       }
       arr.forEach((q, idx) => {
         const div = document.createElement('div');
-        div.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border-2 border-zinc-900 rounded-xl px-3 py-2';
+        div.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border-2 border-zinc-900 rounded-xl px-3 py-2 shrink-0 w-full';
         const qThumb = q.image ? `<img src="${escapeHtml(q.image)}" alt="Q" class="w-12 h-12 rounded-lg border-2 border-zinc-900 object-cover shrink-0 bg-zinc-50" title="Question image" />` : '';
         const aThumb = q.answerImage ? `<img src="${escapeHtml(q.answerImage)}" alt="A" class="w-12 h-12 rounded-lg border-2 border-emerald-600 object-cover shrink-0 bg-zinc-50" title="Answer image" />` : '';
         const ansNote = q.answer ? `<div class="text-xs font-bold text-zinc-500 truncate">Ans: ${escapeHtml(q.answer)}</div>` : '';
@@ -2158,7 +2158,6 @@
             </div>
           </div>
           <div class="flex gap-1.5 shrink-0">
-            <button type="button" onclick="saveSingleItem(${idx})" class="comic-btn bg-lime-200 px-2.5 py-1 rounded-lg text-xs font-bold" title="Save this item to set">Save</button>
             <button type="button" onclick="editQuestion(${idx})" class="comic-btn bg-amber-200 px-2.5 py-1 rounded-lg text-xs font-bold">Edit</button>
             <button type="button" onclick="deleteQuestion(${idx})" class="comic-btn bg-rose-200 px-2.5 py-1 rounded-lg text-xs font-bold">Del</button>
           </div>`;
