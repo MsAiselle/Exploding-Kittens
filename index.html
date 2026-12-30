@@ -2087,8 +2087,10 @@
     }
 
     function syncCurrentLocalSet() {
-      const curName = getCurrentSetName();
+      const inpEl = document.getElementById('set-name-input');
+      const curName = getCurrentSetName() || (inpEl ? inpEl.value.trim() : '');
       if (!curName) return;
+      if (!getCurrentSetName()) setCurrentSetName(curName);
       const sets = getSavedSets();
       sets[curName] = [...getActiveArr()];
       try {
@@ -2180,12 +2182,14 @@
     function refreshSavedSetsDropdown() {
       const sel = document.getElementById('saved-sets-select');
       if (!sel) return;
+      const prevVal = sel.value || getCurrentSetName();
       const sets = getSavedSets();
       sel.innerHTML = `<option value="">-- Local ${state.managerTab === 'mc' ? 'MC' : 'Reading'} Sets --</option>`;
       Object.keys(sets).forEach(name => {
         const o = document.createElement('option');
         o.value = name;
         o.textContent = `${name} (${sets[name].length})`;
+        if (name === prevVal) o.selected = true;
         sel.appendChild(o);
       });
     }
