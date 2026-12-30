@@ -1021,6 +1021,19 @@
       </div>
       <div id="cloud-sets-list" class="flex flex-col gap-2"></div>
     </div>
+
+    <!-- Winner Podium Modal -->
+    <div id="modal-podium" class="hidden comic-panel w-full max-w-4xl p-6 sm:p-8 text-center flex flex-col items-center gap-5 pop-in">
+      <div class="text-5xl sm:text-6xl">🎉</div>
+      <h3 class="font-display text-4xl sm:text-6xl text-red-600 drop-shadow-[0_3px_0_#18181b]" style="-webkit-text-stroke: 2px #18181b;">GAME OVER!</h3>
+      <div id="podium-winner-banner" class="font-extrabold text-xl sm:text-2xl bg-amber-300 border-3 border-zinc-900 rounded-full px-5 py-1.5 shadow-[0_3px_0_#18181b]"></div>
+      <div id="podium-stage" class="w-full flex items-end justify-center gap-3 sm:gap-5 pt-4 px-2 min-h-[220px] sm:min-h-[270px]"></div>
+      <div id="podium-others" class="w-full max-w-xl flex flex-col gap-2"></div>
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <button type="button" onclick="closeModal(); goHome();" class="comic-btn bg-sky-300 px-6 py-3 rounded-2xl font-extrabold text-lg">🏠 Home</button>
+        <button type="button" onclick="closeModal(); startGame();" class="comic-btn bg-lime-400 px-6 py-3 rounded-2xl font-extrabold text-lg">🔄 Play Again</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -1466,7 +1479,7 @@
     /* =========================================
        6. MODALS, NAVIGATION & CONTROLS
     ========================================= */
-    const ALL_MODALS = ['modal-notice', 'modal-rare', 'modal-swap', 'modal-settings', 'modal-howto', 'modal-questions', 'modal-cloud-sets'];
+    const ALL_MODALS = ['modal-notice', 'modal-rare', 'modal-swap', 'modal-settings', 'modal-howto', 'modal-questions', 'modal-cloud-sets', 'modal-podium'];
     function openModal(id) {
       const overlay = document.getElementById('modal-overlay');
       if (overlay) overlay.classList.remove('hidden');
@@ -2778,12 +2791,77 @@
       stopTimer();
       playSound('win');
       launchConfetti(100);
+
       const sorted = [...state.teams].sort((a, b) => b.score - a.score);
-      const html = sorted.map((t, i) => `<div class="flex justify-between font-extrabold py-1">${i === 0 ? '🏆' : `#${i + 1}`} ${escapeHtml(t.name)}<span>${t.score} pts</span></div>`).join('');
-      showNotice('GAME OVER!', `<div class="w-full text-left bg-amber-50 border-2 border-zinc-900 rounded-xl p-3">${html}</div>`, '🎊', [
-        { label: '🏠 Home', cls: 'bg-sky-300', cb: () => { closeModal(); goHome(); } },
-        { label: '🔄 Play Again', cls: 'bg-lime-400', cb: () => { closeModal(); startGame(); } }
-      ]);
+      const maxScore = sorted[0]?.score ?? 0;
+      const allZero = maxScore === 0;
+      const winners = allZero ? [] : sorted.filter(t => t.score === maxScore);
+
+      // Winner banner
+      const bannerEl = document.getElementById('podium-winner-banner');
+      if (bannerEl) {
+        if (allZero) {
+          bannerEl.textContent = "It's a 0-0 Tie! No Trophy Awarded";
+        } else if (winners.length > 1) {
+          bannerEl.textContent = `🏆 Tied Winners: ${winners.map(w => w.name).join(' & ')} (${maxScore} pts)`;
+        } else {
+          bannerEl.textContent = `🏆 Winner: ${winners[0].name} (${maxScore} pts)`;
+        }
+      }
+
+      // Compute competition ranks (ties share the same rank, no trophy if score === 0)
+      let currentRank = 1;
+      const ranked = sorted.map((t, i) => {
+        if (i > 0 && t.score < sorted[i - 1].score) currentRank = i + 1;
+        return { ...t, rank: currentRank };
+      });
+
+      const getBadge = (team) => {
+        if (allZero || team.score === 0) return `#${team.rank}`;
+        if (team.rank === 1) return '🏆';
+        if (team.rank === 2) return '🥈';
+        if (team.rank === 3) return '🥉';
+        return `#${team.rank}`;
+      };
+
+      // Top 3 podium display (ordered 2nd, 1st, 3rd for classic podium look)
+      const top3 = ranked.slice(0, 3);
+      const stageEl = document.getElementById('podium-stage');
+      if (stageEl) {
+        const displayOrder = top3.length >= 3
+          ? [top3[1], top3[0], top3[2]]
+          : top3.length === 2
+            ? [top3[0], top3[1]]
+            : [top3[0]];
+
+        stageEl.innerHTML = displayOrder.map(t => {
+          const isFirst = !allZero && t.rank === 1;
+          const isSecond = !allZero && t.rank === 2;
+          const heightCls = isFirst ? 'h-48 sm:h-60' : isSecond ? 'h-36 sm:h-44' : 'h-28 sm:h-36';
+          return `
+            <div class="flex flex-col items-center justify-end flex-1 max-w-[200px]">
+              <div class="text-4xl sm:text-5xl mb-1">${getBadge(t)}</div>
+              <div class="font-extrabold text-base sm:text-xl text-center truncate w-full mb-1">${escapeHtml(t.name)}</div>
+              <div class="${t.color} ${heightCls} w-full border-4 border-zinc-900 rounded-t-2xl shadow-[0_6px_0_#18181b] flex flex-col items-center justify-center p-2">
+                <div class="font-display text-3xl sm:text-5xl leading-none">${t.score}</div>
+                <div class="text-xs sm:text-sm font-extrabold uppercase mt-1">pts</div>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      // Any remaining teams (4th–6th)
+      const othersEl = document.getElementById('podium-others');
+      if (othersEl) {
+        const others = ranked.slice(3);
+        othersEl.innerHTML = others.map(t => `
+          <div class="${t.color} border-3 border-zinc-900 rounded-xl px-4 py-2 flex items-center justify-between font-extrabold text-base shadow-[0_3px_0_#18181b]">
+            <span>${getBadge(t)} ${escapeHtml(t.name)}</span>
+            <span>${t.score} pts</span>
+          </div>`).join('');
+      }
+
+      openModal('modal-podium');
     }
 
     /* =========================================
