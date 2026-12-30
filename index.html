@@ -2025,6 +2025,7 @@
       else arr.push(item);
 
       persistQuestions();
+      syncCurrentLocalSet();
       resetQuestionForm();
       renderQuestionList();
       playSound('correct');
@@ -2066,7 +2067,7 @@
     function deleteQuestion(idx) {
       showNotice('Delete Item?', 'Remove this item from the list?', '🗑️', [
         { label: 'Cancel', cls: 'bg-zinc-200', cb: () => openModal('modal-questions') },
-        { label: 'Delete', cls: 'bg-rose-400', cb: () => { getActiveArr().splice(idx, 1); persistQuestions(); renderQuestionList(); openModal('modal-questions'); } }
+        { label: 'Delete', cls: 'bg-rose-400', cb: () => { getActiveArr().splice(idx, 1); persistQuestions(); syncCurrentLocalSet(); renderQuestionList(); openModal('modal-questions'); } }
       ]);
     }
 
@@ -2083,6 +2084,17 @@
       if (nameEl) nameEl.textContent = name || '';
       if (nameWrap) nameWrap.classList.toggle('hidden', !name);
       if (inpEl && name) inpEl.value = name;
+    }
+
+    function syncCurrentLocalSet() {
+      const curName = getCurrentSetName();
+      if (!curName) return;
+      const sets = getSavedSets();
+      sets[curName] = [...getActiveArr()];
+      try {
+        localStorage.setItem(state.managerTab === 'mc' ? LS_SETS_MC : LS_SETS_RD, JSON.stringify(sets));
+      } catch (e) {}
+      refreshSavedSetsDropdown();
     }
 
     function saveSingleItem(idx) {
