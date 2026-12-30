@@ -902,8 +902,8 @@
       <div class="bg-sky-50 border-3 border-zinc-900 rounded-2xl p-3 flex flex-col gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
           <input id="set-name-input" type="text" placeholder="Set name..." class="border-2 border-zinc-900 rounded-xl px-3 py-1.5 font-bold text-sm bg-white flex-1 min-w-[140px]" />
-          <button type="button" onclick="saveCurrentSet()" class="comic-btn bg-lime-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">💾 Save Local</button>
-          <button type="button" onclick="saveSetToFirebase()" class="comic-btn bg-amber-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">☁️ Save Cloud</button>
+          <button type="button" onclick="saveCurrentSet()" class="comic-btn bg-lime-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">💾 Save All (Local)</button>
+          <button type="button" onclick="saveSetToFirebase()" class="comic-btn bg-amber-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">☁️ Save All (Cloud)</button>
           <button type="button" onclick="openCloudSetsPicker()" class="comic-btn bg-sky-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">☁️ Load Cloud</button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -1006,11 +1006,14 @@
       </form>
 
       <!-- Current List -->
-      <div class="flex items-center justify-between">
-        <div class="font-extrabold text-base">Current <span id="q-list-mode-label">Multiple Choice</span> Items (<span id="q-list-count">0</span>)</div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="font-extrabold text-base">
+          Current <span id="q-list-mode-label">Multiple Choice</span> Items (<span id="q-list-count">0</span>)
+          <span id="q-list-set-name-wrap" class="hidden ml-2 bg-amber-200 border-2 border-zinc-900 rounded-full px-2.5 py-0.5 text-xs font-extrabold">Set: <span id="q-list-set-name"></span></span>
+        </div>
         <button type="button" onclick="resetToSampleQuestions()" class="text-xs font-extrabold underline text-blue-700">Restore Sample Set</button>
       </div>
-      <div id="q-list-container" class="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1"></div>
+      <div id="q-list-container" class="flex flex-col gap-2 max-h-80 overflow-y-auto pr-1"></div>
     </div>
 
     <!-- Cloud Sets Picker Modal -->
@@ -1136,6 +1139,8 @@
       usedLetters: new Set(),
       questionsMC: [],
       questionsReading: [],
+      currentSetNameMC: '',
+      currentSetNameReading: '',
       questionDeckIndices: [],
       currentQuestion: null,
       currentCorrectIndex: 0,
@@ -2065,10 +2070,54 @@
       ]);
     }
 
+    function getCurrentSetName() {
+      return state.managerTab === 'mc' ? state.currentSetNameMC : state.currentSetNameReading;
+    }
+
+    function setCurrentSetName(name) {
+      if (state.managerTab === 'mc') state.currentSetNameMC = name || '';
+      else state.currentSetNameReading = name || '';
+      const nameWrap = document.getElementById('q-list-set-name-wrap');
+      const nameEl = document.getElementById('q-list-set-name');
+      const inpEl = document.getElementById('set-name-input');
+      if (nameEl) nameEl.textContent = name || '';
+      if (nameWrap) nameWrap.classList.toggle('hidden', !name);
+      if (inpEl && name) inpEl.value = name;
+    }
+
+    function saveSingleItem(idx) {
+      const arr = getActiveArr();
+      const item = arr[idx];
+      if (!item) return;
+      const inpName = document.getElementById('set-name-input').value.trim();
+      const targetName = inpName || getCurrentSetName();
+      if (!targetName) {
+        showNotice('Name Needed', 'Enter a set name in the box above first so this item can be saved to a set.', '⚠️', [{ label: 'OK', cls: 'bg-amber-300', cb: () => openModal('modal-questions') }]);
+        return;
+      }
+      const sets = getSavedSets();
+      if (!Array.isArray(sets[targetName])) sets[targetName] = [];
+      const existingIdx = sets[targetName].findIndex(q => q.text === item.text && (q.answer || '') === (item.answer || ''));
+      if (existingIdx >= 0) sets[targetName][existingIdx] = { ...item };
+      else sets[targetName].push({ ...item });
+      try {
+        localStorage.setItem(state.managerTab === 'mc' ? LS_SETS_MC : LS_SETS_RD, JSON.stringify(sets));
+      } catch (e) {}
+      setCurrentSetName(targetName);
+      refreshSavedSetsDropdown();
+      playSound('correct');
+      showNotice('Item Saved!', `Item #${idx + 1} saved to set "<b>${escapeHtml(targetName)}</b>" (${sets[targetName].length} total in set).`, '💾', [{ label: 'OK', cls: 'bg-lime-400', cb: () => openModal('modal-questions') }]);
+    }
+
     function renderQuestionList() {
       const arr = getActiveArr();
       const countEl = document.getElementById('q-list-count');
       if (countEl) countEl.textContent = arr.length;
+      const curName = getCurrentSetName();
+      const nameWrap = document.getElementById('q-list-set-name-wrap');
+      const nameEl = document.getElementById('q-list-set-name');
+      if (nameEl) nameEl.textContent = curName;
+      if (nameWrap) nameWrap.classList.toggle('hidden', !curName);
       const wrap = document.getElementById('q-list-container');
       if (!wrap) return;
       wrap.innerHTML = '';
@@ -2078,13 +2127,20 @@
       }
       arr.forEach((q, idx) => {
         const div = document.createElement('div');
-        div.className = 'flex items-center justify-between gap-2 bg-white border-2 border-zinc-900 rounded-xl px-3 py-2';
-        const badges = `${q.image ? ' 🖼️Q' : ''}${q.answerImage ? ' 🖼️A' : ''}`;
+        div.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border-2 border-zinc-900 rounded-xl px-3 py-2';
+        const qThumb = q.image ? `<img src="${escapeHtml(q.image)}" alt="Q" class="w-12 h-12 rounded-lg border-2 border-zinc-900 object-cover shrink-0 bg-zinc-50" title="Question image" />` : '';
+        const aThumb = q.answerImage ? `<img src="${escapeHtml(q.answerImage)}" alt="A" class="w-12 h-12 rounded-lg border-2 border-emerald-600 object-cover shrink-0 bg-zinc-50" title="Answer image" />` : '';
+        const ansNote = q.answer ? `<div class="text-xs font-bold text-zinc-500 truncate">Ans: ${escapeHtml(q.answer)}</div>` : '';
         div.innerHTML = `
-          <div class="truncate flex-1 font-bold text-sm">
-            <span class="text-zinc-500 mr-1">#${idx + 1}</span> ${escapeHtml(q.text)} <span class="text-xs">${badges}</span>
+          <div class="flex items-center gap-2.5 flex-1 min-w-0">
+            ${qThumb}${aThumb}
+            <div class="flex-1 min-w-0">
+              <div class="font-bold text-sm break-words"><span class="text-zinc-500 mr-1">#${idx + 1}</span>${escapeHtml(q.text)}</div>
+              ${ansNote}
+            </div>
           </div>
           <div class="flex gap-1.5 shrink-0">
+            <button type="button" onclick="saveSingleItem(${idx})" class="comic-btn bg-lime-200 px-2.5 py-1 rounded-lg text-xs font-bold" title="Save this item to set">Save</button>
             <button type="button" onclick="editQuestion(${idx})" class="comic-btn bg-amber-200 px-2.5 py-1 rounded-lg text-xs font-bold">Edit</button>
             <button type="button" onclick="deleteQuestion(${idx})" class="comic-btn bg-rose-200 px-2.5 py-1 rounded-lg text-xs font-bold">Del</button>
           </div>`;
@@ -2133,9 +2189,9 @@
       try {
         localStorage.setItem(state.managerTab === 'mc' ? LS_SETS_MC : LS_SETS_RD, JSON.stringify(sets));
       } catch (e) {}
+      setCurrentSetName(name);
       refreshSavedSetsDropdown();
-      document.getElementById('set-name-input').value = '';
-      showNotice('Saved!', `Set "<b>${escapeHtml(name)}</b>" saved locally.`, '💾', [{ label: 'OK', cls: 'bg-lime-400', cb: () => openModal('modal-questions') }]);
+      showNotice('Saved!', `All items saved locally to set "<b>${escapeHtml(name)}</b>".`, '💾', [{ label: 'OK', cls: 'bg-lime-400', cb: () => openModal('modal-questions') }]);
     }
 
     function loadSelectedSet() {
@@ -2144,6 +2200,7 @@
       if (!name || !sets[name]) return;
       if (state.managerTab === 'mc') state.questionsMC = [...sets[name]];
       else state.questionsReading = [...sets[name]];
+      setCurrentSetName(name);
       persistQuestions();
       renderQuestionList();
       playSound('correct');
@@ -2333,6 +2390,7 @@
           loadBtn.onclick = () => {
             if (state.managerTab === 'mc') state.questionsMC = [...(d.items || [])];
             else state.questionsReading = [...(d.items || [])];
+            setCurrentSetName(d.name || '');
             persistQuestions();
             renderQuestionList();
             playSound('correct');
